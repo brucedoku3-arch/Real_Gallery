@@ -175,19 +175,22 @@ export function mapCollectionRow(row: Record<string, unknown>): Collection {
     'cover_path',
   ]);
 
+  const rawOrder = row.sort_order;
+  const sortOrder =
+    typeof rawOrder === 'number'
+      ? rawOrder
+      : typeof rawOrder === 'string' && rawOrder.trim() !== '' && Number.isFinite(Number(rawOrder))
+        ? Number(rawOrder)
+        : null;
+
   return {
     id,
     title,
     slug,
-    description: (pickFirst<string>(row, ['description', 'curatorial_note', 'subtitle', 'summary']) ?? null),
+    description: pickFirst<string>(row, ['description', 'curatorial_note', 'subtitle', 'summary']) ?? null,
     cover_image_url: resolveStorageImageUrl(rawImg),
-    is_published: hasBooleanPublished(row),
-    display_order:
-      typeof row.display_order === 'number'
-        ? row.display_order
-        : typeof row.sort_order === 'number'
-          ? row.sort_order
-          : null,
+    is_featured: Boolean(pickFirst(row, ['is_featured', 'featured']) ?? false),
+    sort_order: sortOrder,
     created_at: typeof row.created_at === 'string' ? row.created_at : null,
     raw: row,
   };
@@ -228,15 +231,16 @@ export function mapArtworkRow(
     collection_title: collectionObj?.title ?? (typeof row.collection_title === 'string' ? row.collection_title : null),
     image_url: resolveStorageImageUrl(rawImage),
     additional_images,
-    medium: (pickFirst<string>(row, ['medium', 'materials', 'technique']) ?? null),
-    dimensions: (pickFirst<string>(row, ['dimensions', 'size']) ?? null),
-    year: (pickFirst<string | number>(row, ['year', 'year_created', 'created_year']) ?? null),
-    price: (pickFirst<number | string>(row, ['price', 'price_amount']) ?? null),
-    currency: (pickFirst<string>(row, ['currency']) ?? null),
-    description: (pickFirst<string>(row, ['description', 'curatorial_note', 'notes', 'story']) ?? null),
+    medium: pickFirst<string>(row, ['medium', 'materials', 'technique']) ?? null,
+    dimensions: pickFirst<string>(row, ['dimensions', 'size']) ?? null,
+    year: pickFirst<string | number>(row, ['year', 'year_created', 'created_year']) ?? null,
+    price: pickFirst<number | string>(row, ['price', 'price_amount']) ?? null,
+    currency: pickFirst<string>(row, ['currency']) ?? null,
+    description: pickFirst<string>(row, ['description', 'curatorial_note', 'notes', 'story']) ?? null,
+    artist_note: pickFirst<string>(row, ['artist_note']) ?? null,
     availability: normalizeAvailability(availabilityRaw),
     is_published: hasBooleanPublished(row),
-    featured: Boolean(pickFirst(row, ['featured', 'is_featured']) ?? false),
+    featured: Boolean(pickFirst(row, ['is_featured', 'featured']) ?? false),
     created_at: typeof row.created_at === 'string' ? row.created_at : null,
     raw: row,
   };
@@ -247,12 +251,11 @@ export function mapEnquiryRow(row: Record<string, unknown>): Enquiry {
     id: String(row.id ?? ''),
     name: String(pickFirst(row, ['name', 'full_name', 'sender_name', 'client_name']) ?? ''),
     email: String(pickFirst(row, ['email', 'sender_email', 'client_email']) ?? ''),
-    phone: (pickFirst<string>(row, ['phone', 'telephone']) ?? null),
+    phone: pickFirst<string>(row, ['phone', 'telephone']) ?? null,
     enquiry_type: String(pickFirst(row, ['enquiry_type', 'type', 'category', 'subject']) ?? 'general'),
-    artwork_id: (pickFirst<string>(row, ['artwork_id']) ?? null),
-    artwork_title: (pickFirst<string>(row, ['artwork_title']) ?? null),
+    artwork_id: pickFirst<string>(row, ['artwork_id']) ?? null,
+    artwork_title: pickFirst<string>(row, ['artwork_title']) ?? null,
     message: String(pickFirst(row, ['message', 'notes', 'body', 'content', 'details']) ?? ''),
-    status: String(pickFirst(row, ['status']) ?? 'new'),
     created_at: typeof row.created_at === 'string' ? row.created_at : null,
     raw: row,
   };
@@ -323,11 +326,13 @@ export async function fetchPublicGalleryData(): Promise<{
 
     const collections = colRows
       .map(mapCollectionRow)
-      .filter((c) => c.is_published)
       .sort((a, b) => {
-        if (a.display_order !== null && b.display_order !== null) {
-          return a.display_order - b.display_order;
+        if (a.sort_order !== null && b.sort_order !== null && a.sort_order !== b.sort_order) {
+          return a.sort_order - b.sort_order;
         }
+        if (a.sort_order !== null && b.sort_order === null) return -1;
+        if (a.sort_order === null && b.sort_order !== null) return 1;
+        if (a.is_featured !== b.is_featured) return a.is_featured ? -1 : 1;
         return (b.created_at ?? '').localeCompare(a.created_at ?? '');
       });
 
@@ -384,10 +389,6 @@ export async function submitPublicEnquiry(input: EnquirySubmitInput): Promise<{ 
   const messageCol = chooseColumn(cols, ['message', 'notes', 'body', 'content', 'details']);
   if (messageCol) payload[messageCol] = input.message.trim();
 
-  if (cols.includes('status') && schema.enquiries.required.includes('status')) {
-    payload.status = 'new';
-  }
-
   const { error } = await client.from('enquiries').insert(payload);
   if (error) {
     return { ok: false, error: error.message };
@@ -436,7 +437,14 @@ export async function fetchAdminWorkspaceData(): Promise<{
 
   const collections = colRows
     .map(mapCollectionRow)
-    .sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''));
+    .sort((a, b) => {
+      if (a.sort_order !== null && b.sort_order !== null && a.sort_order !== b.sort_order) {
+        return a.sort_order - b.sort_order;
+      }
+      if (a.sort_order !== null && b.sort_order === null) return -1;
+      if (a.sort_order === null && b.sort_order !== null) return 1;
+      return (b.created_at ?? '').localeCompare(a.created_at ?? '');
+    });
   const collectionsMap = new Map<string, Collection>(collections.map((c) => [c.id, c]));
 
   const artworks = artRows
@@ -542,6 +550,7 @@ function buildArtworkPayload(
   }
 
   setIfCol(['description', 'curatorial_note', 'notes', 'story'], input.description.trim() || null);
+  setIfCol(['artist_note'], input.artist_note.trim() || null);
 
   const availCol = chooseColumn(cols, ['availability', 'availability_status', 'status']);
   if (availCol) {
@@ -549,7 +558,7 @@ function buildArtworkPayload(
   }
 
   setIfCol(['is_published', 'published'], input.is_published);
-  setIfCol(['featured', 'is_featured'], input.featured);
+  setIfCol(['is_featured', 'featured'], input.featured);
 
   return payload;
 }
@@ -650,10 +659,8 @@ export async function saveCollectionAdmin(input: CollectionSaveInput): Promise<v
     ['cover_image_url', 'image_url', 'cover_image', 'image_path', 'cover_path'],
     input.cover_image_url || null
   );
-  setIfCol(['is_published', 'published'], input.is_published);
-  if (input.display_order !== undefined) {
-    setIfCol(['display_order', 'sort_order'], input.display_order);
-  }
+  setIfCol(['is_featured', 'featured'], input.is_featured);
+  setIfCol(['sort_order'], input.sort_order ?? null);
 
   const { error } = input.id
     ? await client.from('collections').update(payload).eq('id', input.id)
@@ -665,15 +672,5 @@ export async function saveCollectionAdmin(input: CollectionSaveInput): Promise<v
 export async function deleteCollectionAdmin(id: string): Promise<void> {
   const client = await requireAdminSession();
   const { error } = await client.from('collections').delete().eq('id', id);
-  if (error) throw new Error(error.message);
-}
-
-export async function updateEnquiryStatusAdmin(id: string, status: string): Promise<void> {
-  const client = await requireAdminSession();
-  const schema = await inspectDatabaseSchema();
-  if (schema.enquiries.columns.length > 0 && !schema.enquiries.columns.includes('status')) {
-    throw new Error('No status column found on enquiries table.');
-  }
-  const { error } = await client.from('enquiries').update({ status }).eq('id', id);
   if (error) throw new Error(error.message);
 }

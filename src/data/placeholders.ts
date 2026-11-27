@@ -11,8 +11,8 @@ export const PLACEHOLDER_COLLECTIONS: Collection[] = [
     description:
       'Illustrative placeholder exhibition description: Curatorial text and verified works for this series will appear once supplied and published by Kojo Appiah Oppong.',
     cover_image_url: '/src/assets/images/hero_gallery_work_1795783718598.jpg',
-    is_published: true,
-    display_order: 1,
+    is_featured: true,
+    sort_order: 1,
     created_at: null,
     isPlaceholder: true,
   },
@@ -23,8 +23,8 @@ export const PLACEHOLDER_COLLECTIONS: Collection[] = [
     description:
       'Illustrative placeholder exhibition description: Curatorial text and verified works for this series will appear once supplied and published by Kojo Appiah Oppong.',
     cover_image_url: '/src/assets/images/placeholder_work_indigo_1795783719426.jpg',
-    is_published: true,
-    display_order: 2,
+    is_featured: true,
+    sort_order: 2,
     created_at: null,
     isPlaceholder: true,
   },
@@ -46,6 +46,7 @@ export const PLACEHOLDER_ARTWORKS: Artwork[] = [
     currency: null,
     description:
       'Illustrative placeholder plate shown for layout preview only. This is not a verified artwork by Kojo Appiah Oppong.',
+    artist_note: null,
     availability: 'available',
     is_published: true,
     featured: true,
@@ -68,6 +69,7 @@ export const PLACEHOLDER_ARTWORKS: Artwork[] = [
     currency: null,
     description:
       'Illustrative placeholder plate shown for layout preview only. This is not a verified artwork by Kojo Appiah Oppong.',
+    artist_note: null,
     availability: 'available',
     is_published: true,
     featured: true,
@@ -90,6 +92,7 @@ export const PLACEHOLDER_ARTWORKS: Artwork[] = [
     currency: null,
     description:
       'Illustrative placeholder plate shown for layout preview only. This is not a verified artwork by Kojo Appiah Oppong.',
+    artist_note: null,
     availability: 'reserved',
     is_published: true,
     featured: true,
@@ -112,6 +115,7 @@ export const PLACEHOLDER_ARTWORKS: Artwork[] = [
     currency: null,
     description:
       'Illustrative placeholder plate shown for layout preview only. This is not a verified artwork by Kojo Appiah Oppong.',
+    artist_note: null,
     availability: 'not_for_sale',
     is_published: true,
     featured: false,

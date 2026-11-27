@@ -166,6 +166,7 @@ export function CollectionsPage({
                     <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-[#7C5C3E] tabular-nums">
                       Exhibition {String(idx + 1).padStart(2, '0')} · {worksInCollection.length}{' '}
                       {worksInCollection.length === 1 ? 'work' : 'works'}
+                      {collection.is_featured ? ' · Featured' : ''}
                     </p>
                     <h2 className="mt-2 font-editorial text-3xl font-normal text-[#161513] sm:text-4xl text-balance">
                       <button

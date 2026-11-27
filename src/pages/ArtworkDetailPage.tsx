@@ -220,10 +220,21 @@ export function ArtworkDetailPage({
           {artwork.description && (
             <div className="mt-6 border-t border-[#E3DDD2] pt-6">
               <h2 className="text-[11px] font-medium uppercase tracking-[0.16em] text-[#706A60]">
-                Artist &amp; Curatorial Notes
+                Curatorial Notes
               </h2>
-              <p className="mt-3 max-w-prose text-sm leading-relaxed text-[#4C4842] sm:text-base">
+              <p className="mt-3 max-w-prose text-sm leading-relaxed text-[#4C4842] sm:text-base whitespace-pre-line">
                 {artwork.description}
+              </p>
+            </div>
+          )}
+
+          {artwork.artist_note && (
+            <div className="mt-6 border-t border-[#E3DDD2] pt-6">
+              <h2 className="text-[11px] font-medium uppercase tracking-[0.16em] text-[#706A60]">
+                Artist Notes
+              </h2>
+              <p className="mt-3 max-w-prose text-sm leading-relaxed text-[#4C4842] sm:text-base whitespace-pre-line">
+                {artwork.artist_note}
               </p>
             </div>
           )}

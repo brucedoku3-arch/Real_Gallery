@@ -2,16 +2,14 @@ export type AvailabilityStatus = 'available' | 'sold' | 'reserved' | 'not_for_sa
 
 export type EnquiryType = 'artwork' | 'commission' | 'general';
 
-export type EnquiryStatus = 'new' | 'in_review' | 'replied' | 'archived';
-
 export interface Collection {
   id: string;
   title: string;
   slug: string;
   description: string | null;
   cover_image_url: string | null;
-  is_published: boolean;
-  display_order: number | null;
+  is_featured: boolean;
+  sort_order: number | null;
   created_at: string | null;
   isPlaceholder?: boolean;
   raw?: Record<string, unknown>;
@@ -31,6 +29,7 @@ export interface Artwork {
   price: number | string | null;
   currency: string | null;
   description: string | null;
+  artist_note: string | null;
   availability: AvailabilityStatus;
   is_published: boolean;
   featured: boolean;
@@ -49,7 +48,6 @@ export interface Enquiry {
   artwork_id: string | null;
   artwork_title: string | null;
   message: string;
-  status: string;
   created_at: string | null;
   raw?: Record<string, unknown>;
 }
@@ -80,6 +78,7 @@ export interface ArtworkSaveInput {
   price: string;
   currency?: string;
   description: string;
+  artist_note: string;
   availability: AvailabilityStatus;
   is_published: boolean;
   featured: boolean;
@@ -91,8 +90,8 @@ export interface CollectionSaveInput {
   slug?: string;
   description: string;
   cover_image_url: string | null;
-  is_published: boolean;
-  display_order?: number | null;
+  is_featured: boolean;
+  sort_order: number | null;
 }
 
 export interface EnquirySubmitInput {

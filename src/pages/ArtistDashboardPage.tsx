@@ -20,7 +20,6 @@ import {
   saveCollectionAdmin,
   toggleArtworkPublishedAdmin,
   updateArtworkAvailabilityAdmin,
-  updateEnquiryStatusAdmin,
   uploadArtworkImageAdmin,
 } from '../lib/galleryService';
 import { getSupabaseClient, isAdminUser, isSupabaseConfigured } from '../lib/supabase';
@@ -31,7 +30,6 @@ import type {
   Collection,
   CollectionSaveInput,
   Enquiry,
-  SchemaInspectionResult,
 } from '../types/gallery';
 
 interface ArtistDashboardPageProps {
@@ -58,6 +56,7 @@ const EMPTY_ARTWORK_FORM: ArtworkSaveInput = {
   price: '',
   currency: '',
   description: '',
+  artist_note: '',
   availability: 'available',
   is_published: false,
   featured: false,
@@ -67,8 +66,8 @@ const EMPTY_COLLECTION_FORM: CollectionSaveInput = {
   title: '',
   description: '',
   cover_image_url: null,
-  is_published: true,
-  display_order: null,
+  is_featured: false,
+  sort_order: null,
 };
 
 export function ArtistDashboardPage({ onDataMutated }: ArtistDashboardPageProps) {
@@ -87,7 +86,6 @@ export function ArtistDashboardPage({ onDataMutated }: ArtistDashboardPageProps)
   const [artworks, setArtworks] = useState<Artwork[]>([]);
   const [collections, setCollections] = useState<Collection[]>([]);
   const [enquiries, setEnquiries] = useState<Enquiry[]>([]);
-  const [schema, setSchema] = useState<SchemaInspectionResult | null>(null);
 
   // Artwork Editor State
   const [artworkEditorOpen, setArtworkEditorOpen] = useState(false);
@@ -111,7 +109,6 @@ export function ArtistDashboardPage({ onDataMutated }: ArtistDashboardPageProps)
       setArtworks(data.artworks);
       setCollections(data.collections);
       setEnquiries(data.enquiries);
-      setSchema(data.schema);
     } catch (err) {
       setWorkspaceError(err instanceof Error ? err.message : 'Unable to load dashboard data.');
     } finally {
@@ -222,6 +219,7 @@ export function ArtistDashboardPage({ onDataMutated }: ArtistDashboardPageProps)
       price: art.price !== null && art.price !== undefined ? String(art.price) : '',
       currency: art.currency || '',
       description: art.description || '',
+      artist_note: art.artist_note || '',
       availability: art.availability,
       is_published: art.is_published,
       featured: art.featured,
@@ -321,8 +319,8 @@ export function ArtistDashboardPage({ onDataMutated }: ArtistDashboardPageProps)
       slug: col.slug,
       description: col.description || '',
       cover_image_url: col.cover_image_url,
-      is_published: col.is_published,
-      display_order: col.display_order,
+      is_featured: col.is_featured,
+      sort_order: col.sort_order,
     });
     setCollectionEditorOpen(true);
   };
@@ -375,17 +373,6 @@ export function ArtistDashboardPage({ onDataMutated }: ArtistDashboardPageProps)
       showToast('Collection deleted.');
     } catch (err) {
       setWorkspaceError(err instanceof Error ? err.message : 'Unable to delete collection.');
-    }
-  };
-
-  const handleEnquiryStatus = async (id: string, status: string) => {
-    setWorkspaceError(null);
-    try {
-      await updateEnquiryStatusAdmin(id, status);
-      setEnquiries((prev) => prev.map((e) => (e.id === id ? { ...e, status } : e)));
-      showToast('Enquiry status updated.');
-    } catch (err) {
-      setWorkspaceError(err instanceof Error ? err.message : 'Unable to update enquiry status.');
     }
   };
 
@@ -768,8 +755,9 @@ export function ArtistDashboardPage({ onDataMutated }: ArtistDashboardPageProps)
                         <div className="flex flex-wrap items-baseline gap-x-3">
                           <h2 className="font-editorial text-2xl text-[#181715]">{col.title}</h2>
                           <span className="text-xs text-[#6F6A62] tabular-nums">
-                            {count} {count === 1 ? 'work' : 'works'} ·{' '}
-                            {col.is_published ? 'Published' : 'Draft'}
+                            {count} {count === 1 ? 'work' : 'works'}
+                            {col.sort_order !== null ? ` · Order ${col.sort_order}` : ''}
+                            {col.is_featured ? ' · Featured' : ''}
                           </span>
                         </div>
                         {col.description && (
@@ -843,10 +831,6 @@ export function ArtistDashboardPage({ onDataMutated }: ArtistDashboardPageProps)
                   ? artworks.find((a) => a.id === enq.artwork_id)
                   : null;
                 const safeEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(enq.email) ? enq.email : '';
-                const hasStatusCol =
-                  !schema ||
-                  schema.enquiries.columns.length === 0 ||
-                  schema.enquiries.columns.includes('status');
 
                 return (
                   <div key={enq.id} className="p-5 sm:p-6">
@@ -872,19 +856,6 @@ export function ArtistDashboardPage({ onDataMutated }: ArtistDashboardPageProps)
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                        {hasStatusCol && (
-                          <select
-                            aria-label={`Status for enquiry from ${enq.name}`}
-                            value={enq.status}
-                            onChange={(e) => handleEnquiryStatus(enq.id, e.target.value)}
-                            className="min-h-[44px] border border-[#D8D1C4] bg-[#F8F6F1] px-3 py-2 text-xs font-medium text-[#181715]"
-                          >
-                            <option value="new">New</option>
-                            <option value="in_review">In Review</option>
-                            <option value="replied">Replied</option>
-                            <option value="archived">Archived</option>
-                          </select>
-                        )}
                         {safeEmail && (
                           <a
                             href={`mailto:${safeEmail}`}
@@ -1118,11 +1089,30 @@ export function ArtistDashboardPage({ onDataMutated }: ArtistDashboardPageProps)
                 </label>
                 <textarea
                   id="art-desc"
-                  rows={4}
+                  rows={3}
                   value={artworkForm.description}
                   onChange={(e) =>
                     setArtworkForm({ ...artworkForm, description: e.target.value })
                   }
+                  className="mt-1.5 w-full border border-[#D8D1C4] bg-[#FFFFFF] px-3 py-2.5 text-sm text-[#181715]"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="art-artist-note"
+                  className="block text-xs font-medium uppercase tracking-[0.12em] text-[#5E5952]"
+                >
+                  Artist Note
+                </label>
+                <textarea
+                  id="art-artist-note"
+                  rows={3}
+                  value={artworkForm.artist_note}
+                  onChange={(e) =>
+                    setArtworkForm({ ...artworkForm, artist_note: e.target.value })
+                  }
+                  placeholder="Optional reflections or studio notes from Kojo Appiah Oppong..."
                   className="mt-1.5 w-full border border-[#D8D1C4] bg-[#FFFFFF] px-3 py-2.5 text-sm text-[#181715]"
                 />
               </div>
@@ -1261,17 +1251,42 @@ export function ArtistDashboardPage({ onDataMutated }: ArtistDashboardPageProps)
                 />
               </div>
 
-              <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm text-[#181715]">
-                <input
-                  type="checkbox"
-                  checked={collectionForm.is_published}
-                  onChange={(e) =>
-                    setCollectionForm({ ...collectionForm, is_published: e.target.checked })
-                  }
-                  className="h-4 w-4 accent-[#181715]"
-                />
-                <span>Publish collection</span>
-              </label>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:items-center">
+                <div>
+                  <label
+                    htmlFor="col-sort-order"
+                    className="block text-xs font-medium uppercase tracking-[0.12em] text-[#5E5952]"
+                  >
+                    Sort Order
+                  </label>
+                  <input
+                    id="col-sort-order"
+                    type="number"
+                    value={collectionForm.sort_order ?? ''}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      setCollectionForm({
+                        ...collectionForm,
+                        sort_order: raw === '' ? null : Number(raw),
+                      });
+                    }}
+                    placeholder="e.g. 1"
+                    className="mt-1.5 w-full min-h-[44px] border border-[#D8D1C4] bg-[#FFFFFF] px-3 py-2 text-sm text-[#181715] tabular-nums"
+                  />
+                </div>
+
+                <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2.5 pt-5 text-sm text-[#181715]">
+                  <input
+                    type="checkbox"
+                    checked={collectionForm.is_featured}
+                    onChange={(e) =>
+                      setCollectionForm({ ...collectionForm, is_featured: e.target.checked })
+                    }
+                    className="h-4 w-4 accent-[#181715]"
+                  />
+                  <span>Feature collection</span>
+                </label>
+              </div>
 
               <div className="flex flex-col-reverse gap-3 border-t border-[#E4DFD5] pt-5 sm:flex-row sm:justify-end">
                 <button

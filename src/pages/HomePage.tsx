@@ -202,9 +202,14 @@ export function HomePage({
             </div>
 
             <div className="mt-10 divide-y divide-[#DED8CC]">
-              {collections.slice(0, 3).map((collection, idx) => {
-                const count = artworks.filter((a) => a.collection_id === collection.id).length;
-                return (
+              {(collections.some((c) => c.is_featured)
+                ? collections.filter((c) => c.is_featured)
+                : collections
+              )
+                .slice(0, 3)
+                .map((collection, idx) => {
+                  const count = artworks.filter((a) => a.collection_id === collection.id).length;
+                  return (
                   <button
                     key={collection.id}
                     type="button"
