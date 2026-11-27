@@ -154,7 +154,7 @@ export default function App() {
       );
     }
 
-    if (currentPath === '/artist') {
+    if (currentPath === '/artist' || currentPath === '/admin') {
       return <ArtistDashboardPage onDataMutated={loadPublicData} />;
     }
 
