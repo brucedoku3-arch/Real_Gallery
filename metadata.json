@@ -1,0 +1,6 @@
+{
+  "name": "THE LIVING GALLERY — Kojo Appiah Oppong",
+  "description": "Contemporary art gallery, curatorial archive, and artist studio dashboard for visual artist Kojo Appiah Oppong.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
