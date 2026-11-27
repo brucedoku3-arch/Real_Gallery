@@ -1,4 +1,4 @@
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, RefreshCw } from 'lucide-react';
 import { ArtworkCard } from '../components/ArtworkCard';
 import { ArtworkImage } from '../components/ArtworkImage';
 import { AvailabilityText } from '../components/AvailabilityText';
@@ -7,7 +7,13 @@ import type { Artwork, Collection } from '../types/gallery';
 interface HomePageProps {
   artworks: Artwork[];
   collections: Collection[];
+  loading: boolean;
+  error: string | null;
+  isDatabaseEmpty: boolean;
   usingPlaceholders: boolean;
+  publicConnected: boolean;
+  onRetry: () => void;
+  onToggleSamplePreview: () => void;
   onNavigate: (path: string) => void;
   onSelectArtwork: (artwork: Artwork) => void;
 }
@@ -15,7 +21,13 @@ interface HomePageProps {
 export function HomePage({
   artworks,
   collections,
+  loading,
+  error,
+  isDatabaseEmpty,
   usingPlaceholders,
+  publicConnected,
+  onRetry,
+  onToggleSamplePreview,
   onNavigate,
   onSelectArtwork,
 }: HomePageProps) {
@@ -31,7 +43,27 @@ export function HomePage({
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-stretch lg:gap-14">
           {/* Primary Visual Anchor: Featured Artwork (First in DOM & Left on Desktop) */}
           <div className="lg:col-span-7">
-            {heroArtwork && (
+            {loading ? (
+              <div className="aspect-[4/3] lg:h-full lg:min-h-[520px] w-full animate-pulse bg-[#EAE5DA]" />
+            ) : error ? (
+              <div className="aspect-[4/3] lg:h-full lg:min-h-[520px] w-full border border-[#D9B6AF] bg-[#FDF5F3] p-8 flex flex-col items-center justify-center text-center">
+                <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-[#733A2D]">
+                  Catalog Unavailable
+                </p>
+                <h2 className="mt-2 font-editorial text-3xl text-[#161513]">
+                  Unable to load the gallery catalog
+                </h2>
+                <p className="mt-2 max-w-md text-sm text-[#5D574F]">{error}</p>
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  className="mt-6 inline-flex min-h-[44px] items-center gap-2 border border-[#161513] px-6 py-2.5 text-xs font-medium uppercase tracking-[0.14em] text-[#161513] hover:bg-[#161513] hover:text-[#F9F7F2] transition-colors"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Retry Connection</span>
+                </button>
+              </div>
+            ) : heroArtwork ? (
               <button
                 type="button"
                 onClick={() => onSelectArtwork(heroArtwork)}
@@ -45,11 +77,32 @@ export function HomePage({
                   isPlaceholder={heroArtwork.isPlaceholder}
                   placeholderNote={
                     heroArtwork.placeholderLabel ||
-                    'Illustrative placeholder plate — not a verified work by Kojo Appiah Oppong'
+                    'Sample placeholder plate — not a verified work by Kojo Appiah Oppong'
                   }
                   priority
                 />
               </button>
+            ) : (
+              <div className="aspect-[4/3] lg:h-full lg:min-h-[520px] w-full border border-[#E3DDD2] bg-[#F2EEE6] p-8 flex flex-col items-center justify-center text-center">
+                <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-[#706A60]">
+                  Studio Archive
+                </p>
+                <h2 className="mt-2 font-editorial text-3xl text-[#161513]">
+                  Catalogue Pending Publication
+                </h2>
+                <p className="mt-2 max-w-md text-sm text-[#5D574F]">
+                  No artworks have been published to the public gallery yet. Approved works by Kojo Appiah Oppong will appear here once published from the studio.
+                </p>
+                {isDatabaseEmpty && (
+                  <button
+                    type="button"
+                    onClick={onToggleSamplePreview}
+                    className="mt-6 min-h-[44px] border border-[#161513] px-5 py-2.5 text-xs font-medium uppercase tracking-[0.14em] text-[#161513] hover:bg-[#161513] hover:text-[#F9F7F2] transition-colors"
+                  >
+                    Preview Sample Layout
+                  </button>
+                )}
+              </div>
             )}
           </div>
 
@@ -71,27 +124,35 @@ export function HomePage({
             </div>
 
             <div className="mt-8 lg:mt-10">
-              {heroArtwork && (
-                <div className="border-t border-[#E3DDD2] pt-5 pb-6">
-                  <div className="flex items-baseline justify-between gap-4">
-                    <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-[#706A60]">
-                      Lead Plate
-                    </p>
-                    <AvailabilityText availability={heroArtwork.availability} />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onSelectArtwork(heroArtwork)}
-                    className="mt-1.5 block text-left font-editorial text-2xl text-[#161513] hover:text-[#7C5C3E] transition-colors"
-                  >
-                    {heroArtwork.title}
-                  </button>
-                  <p className="mt-1 text-xs text-[#5D574F] tabular-nums">
-                    {[heroArtwork.medium, heroArtwork.dimensions, heroArtwork.year]
-                      .filter(Boolean)
-                      .join(' · ') || 'Catalogue details pending'}
-                  </p>
+              {loading ? (
+                <div className="border-t border-[#E3DDD2] pt-5 pb-6 space-y-2 animate-pulse">
+                  <div className="h-3 w-24 bg-[#EAE5DA]" />
+                  <div className="h-7 w-48 bg-[#EAE5DA]" />
+                  <div className="h-3 w-40 bg-[#EAE5DA]" />
                 </div>
+              ) : (
+                heroArtwork && (
+                  <div className="border-t border-[#E3DDD2] pt-5 pb-6">
+                    <div className="flex items-baseline justify-between gap-4">
+                      <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-[#706A60]">
+                        {heroArtwork.isPlaceholder ? 'Sample Lead Plate' : 'Lead Plate'}
+                      </p>
+                      <AvailabilityText availability={heroArtwork.availability} />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onSelectArtwork(heroArtwork)}
+                      className="mt-1.5 block text-left font-editorial text-2xl text-[#161513] hover:text-[#7C5C3E] transition-colors"
+                    >
+                      {heroArtwork.title}
+                    </button>
+                    <p className="mt-1 text-xs text-[#5D574F] tabular-nums">
+                      {[heroArtwork.medium, heroArtwork.dimensions, heroArtwork.year]
+                        .filter(Boolean)
+                        .join(' · ') || 'Catalogue details pending'}
+                    </p>
+                  </div>
+                )
               )}
 
               <div className="flex flex-wrap items-center gap-4">
@@ -116,18 +177,29 @@ export function HomePage({
         </div>
       </section>
 
-      {usingPlaceholders && (
+      {usingPlaceholders && !error && (
         <div className="border-t border-[#E3DDD2] bg-[#F2EEE6]">
-          <div className="mx-auto max-w-7xl px-4 py-2.5 sm:px-6 lg:px-10">
+          <div className="mx-auto flex flex-wrap items-center justify-between gap-3 max-w-7xl px-4 py-2.5 sm:px-6 lg:px-10">
             <p className="text-xs text-[#5D574F]">
-              Illustrative preview: Displaying clearly labelled placeholder plates until verified works by Kojo Appiah Oppong are published from the studio.
+              {publicConnected
+                ? 'Sample exhibition preview: Displaying clearly labelled sample plates because no works are published in the database yet.'
+                : 'Sample preview mode (database not connected): Displaying clearly labelled placeholder plates until live Supabase credentials are configured.'}
             </p>
+            {isDatabaseEmpty && (
+              <button
+                type="button"
+                onClick={onToggleSamplePreview}
+                className="text-xs font-medium underline underline-offset-4 text-[#161513] hover:text-[#7C5C3E]"
+              >
+                Exit Sample Preview
+              </button>
+            )}
           </div>
         </div>
       )}
 
       {/* Curated Exhibition Wall — Asymmetric Rhythm */}
-      {leadSelected && (
+      {!loading && !error && leadSelected && (
         <section className="border-t border-[#E3DDD2] py-14 lg:py-24">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-10">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -179,7 +251,7 @@ export function HomePage({
       )}
 
       {/* Curated Exhibitions (Collections) */}
-      {collections.length > 0 && (
+      {!loading && !error && collections.length > 0 && (
         <section className="border-t border-[#E3DDD2] bg-[#F2EEE6] py-14 lg:py-24">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-10">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -210,42 +282,47 @@ export function HomePage({
                 .map((collection, idx) => {
                   const count = artworks.filter((a) => a.collection_id === collection.id).length;
                   return (
-                  <button
-                    key={collection.id}
-                    type="button"
-                    onClick={() => onNavigate(`/collections/${collection.slug}`)}
-                    className="group grid w-full grid-cols-1 gap-6 py-8 text-left lg:grid-cols-12 lg:items-center lg:gap-12 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#161513]"
-                  >
-                    <div className="lg:col-span-5">
-                      <ArtworkImage
-                        src={collection.cover_image_url}
-                        alt={collection.title}
-                        aspectClass="aspect-[16/10]"
-                        imgClassName="object-cover group-hover:scale-[1.015]"
-                        isPlaceholder={collection.isPlaceholder}
-                        placeholderNote="Illustrative placeholder exhibition image"
-                      />
-                    </div>
-                    <div className="lg:col-span-7">
-                      <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-[#7C5C3E] tabular-nums">
-                        Exhibition 0{idx + 1} · {count} {count === 1 ? 'work' : 'works'}
-                      </p>
-                      <h3 className="mt-2 font-editorial text-3xl font-normal text-[#161513] group-hover:text-[#7C5C3E] transition-colors sm:text-4xl">
-                        {collection.title}
-                      </h3>
-                      {collection.description && (
-                        <p className="mt-3 max-w-prose text-sm leading-relaxed text-[#4C4842] sm:text-base">
-                          {collection.description}
+                    <button
+                      key={collection.id}
+                      type="button"
+                      onClick={() =>
+                        onNavigate(`/collections/${encodeURIComponent(collection.slug || collection.id)}`)
+                      }
+                      className="group grid w-full grid-cols-1 gap-6 py-8 text-left lg:grid-cols-12 lg:items-center lg:gap-12 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#161513]"
+                    >
+                      <div className="lg:col-span-5">
+                        <ArtworkImage
+                          src={collection.cover_image_url}
+                          alt={collection.title}
+                          aspectClass="aspect-[16/10]"
+                          imgClassName="object-cover group-hover:scale-[1.015]"
+                          isPlaceholder={collection.isPlaceholder}
+                          placeholderNote="Sample placeholder exhibition image"
+                        />
+                      </div>
+                      <div className="lg:col-span-7">
+                        <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-[#7C5C3E] tabular-nums">
+                          Exhibition 0{idx + 1} · {count} {count === 1 ? 'work' : 'works'}
                         </p>
-                      )}
-                      <span className="mt-5 inline-flex items-center gap-2 text-xs font-medium uppercase tracking-[0.14em] text-[#161513]">
-                        <span>View Exhibition</span>
-                        <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" aria-hidden="true" />
-                      </span>
-                    </div>
-                  </button>
-                );
-              })}
+                        <h3 className="mt-2 font-editorial text-3xl font-normal text-[#161513] group-hover:text-[#7C5C3E] transition-colors sm:text-4xl">
+                          {collection.title}
+                        </h3>
+                        {collection.description && (
+                          <p className="mt-3 max-w-prose text-sm leading-relaxed text-[#4C4842] sm:text-base">
+                            {collection.description}
+                          </p>
+                        )}
+                        <span className="mt-5 inline-flex items-center gap-2 text-xs font-medium uppercase tracking-[0.14em] text-[#161513]">
+                          <span>View Exhibition</span>
+                          <ArrowRight
+                            className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1"
+                            aria-hidden="true"
+                          />
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
             </div>
           </div>
         </section>

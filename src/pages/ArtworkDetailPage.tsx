@@ -1,14 +1,18 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Maximize2, X } from 'lucide-react';
+import { ArrowLeft, Maximize2, RefreshCw, X } from 'lucide-react';
 import { ArtworkCard } from '../components/ArtworkCard';
 import { ArtworkImage } from '../components/ArtworkImage';
 import { AvailabilityText } from '../components/AvailabilityText';
 import { isSafeMediaUrl } from '../lib/supabase';
-import type { Artwork } from '../types/gallery';
+import type { Artwork, Collection } from '../types/gallery';
 
 interface ArtworkDetailPageProps {
   artwork: Artwork | null;
   allArtworks: Artwork[];
+  collections: Collection[];
+  loading: boolean;
+  error: string | null;
+  onRetry: () => void;
   onNavigate: (path: string) => void;
   onSelectArtwork: (artwork: Artwork) => void;
   onEnquireAboutWork: (artwork: Artwork) => void;
@@ -17,6 +21,10 @@ interface ArtworkDetailPageProps {
 export function ArtworkDetailPage({
   artwork,
   allArtworks,
+  collections,
+  loading,
+  error,
+  onRetry,
   onNavigate,
   onSelectArtwork,
   onEnquireAboutWork,
@@ -38,6 +46,53 @@ export function ArtworkDetailPage({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [lightboxOpen]);
 
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-14">
+        <div className="h-6 w-32 animate-pulse bg-[#EAE5DA]" />
+        <div className="mt-6 grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-16">
+          <div className="lg:col-span-7 aspect-[5/4] animate-pulse bg-[#EAE5DA]" />
+          <div className="lg:col-span-5 space-y-5 animate-pulse">
+            <div className="h-4 w-32 bg-[#EAE5DA]" />
+            <div className="h-12 w-3/4 bg-[#EAE5DA]" />
+            <div className="h-10 w-full bg-[#EAE5DA]" />
+            <div className="h-10 w-full bg-[#EAE5DA]" />
+            <div className="h-10 w-full bg-[#EAE5DA]" />
+            <div className="h-12 w-full bg-[#EAE5DA]" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="mx-auto max-w-4xl px-4 py-20 text-center sm:px-6">
+        <div className="border border-[#D9B6AF] bg-[#FDF5F3] p-10">
+          <h1 className="font-editorial text-3xl text-[#161513]">Unable to load artwork</h1>
+          <p className="mt-3 text-sm text-[#5D574F]">{error}</p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <button
+              type="button"
+              onClick={onRetry}
+              className="inline-flex min-h-[44px] items-center gap-2 border border-[#161513] px-6 py-2.5 text-xs font-medium tracking-[0.14em] uppercase text-[#161513] hover:bg-[#161513] hover:text-[#F9F7F2] transition-colors"
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Retry</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('/gallery')}
+              className="min-h-[44px] bg-[#161513] px-6 py-2.5 text-xs font-medium tracking-[0.14em] uppercase text-[#F9F7F2]"
+            >
+              Return to Gallery
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (!artwork) {
     return (
       <div className="mx-auto max-w-4xl px-4 py-20 text-center sm:px-6">
@@ -56,10 +111,19 @@ export function ArtworkDetailPage({
     );
   }
 
-  const allImages = [artwork.image_url, ...artwork.additional_images].filter(
-    (img): img is string => Boolean(img && isSafeMediaUrl(img))
+  const allImages = Array.from(
+    new Set(
+      [artwork.image_url, ...artwork.additional_images].filter(
+        (img): img is string => Boolean(img && isSafeMediaUrl(img))
+      )
+    )
   );
   const currentImg = activeImage || artwork.image_url;
+
+  const matchedCollection = artwork.collection_id
+    ? collections.find((c) => c.id === artwork.collection_id) || null
+    : null;
+  const collectionDisplayTitle = matchedCollection?.title || artwork.collection_title || null;
 
   const formattedPrice =
     artwork.price !== null && artwork.price !== undefined && artwork.price !== ''
@@ -107,7 +171,7 @@ export function ArtworkDetailPage({
             <div className="text-xs italic text-[#706A60]">
               {artwork.isPlaceholder
                 ? artwork.placeholderLabel ||
-                  'Illustrative placeholder plate — not a verified artwork by Kojo Appiah Oppong'
+                  'Sample placeholder plate — not a verified artwork by Kojo Appiah Oppong'
                 : `${artwork.title} — Kojo Appiah Oppong`}
             </div>
 
@@ -169,12 +233,30 @@ export function ArtworkDetailPage({
               </dd>
             </div>
 
-            {artwork.collection_title && (
+            {collectionDisplayTitle && (
               <div className="flex items-baseline justify-between gap-4 py-4">
                 <dt className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#706A60]">
                   Exhibition / Series
                 </dt>
-                <dd className="text-right text-[#161513]">{artwork.collection_title}</dd>
+                <dd className="text-right">
+                  {matchedCollection ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onNavigate(
+                          `/collections/${encodeURIComponent(
+                            matchedCollection.slug || matchedCollection.id
+                          )}`
+                        )
+                      }
+                      className="text-right text-[#161513] underline decoration-[#C7BFAE] underline-offset-4 hover:text-[#7C5C3E] hover:decoration-[#7C5C3E] transition-colors"
+                    >
+                      {collectionDisplayTitle}
+                    </button>
+                  ) : (
+                    <span className="text-[#161513]">{collectionDisplayTitle}</span>
+                  )}
+                </dd>
               </div>
             )}
 
@@ -245,10 +327,12 @@ export function ArtworkDetailPage({
               onClick={() => onEnquireAboutWork(artwork)}
               className="min-h-[50px] w-full bg-[#161513] px-6 py-3.5 text-xs font-medium tracking-[0.16em] uppercase text-[#F9F7F2] transition-colors hover:bg-[#33302B]"
             >
-              Enquire About This Work
+              {artwork.isPlaceholder ? 'Contact Studio / Commission Enquiry' : 'Enquire About This Work'}
             </button>
             <p className="mt-3 text-center text-xs text-[#706A60]">
-              Direct studio correspondence regarding acquisition, provenance, or viewing appointments.
+              {artwork.isPlaceholder
+                ? 'Sample placeholder plates cannot be submitted as genuine artwork enquiries.'
+                : 'Direct studio correspondence regarding acquisition, provenance, or viewing appointments.'}
             </p>
           </div>
         </div>

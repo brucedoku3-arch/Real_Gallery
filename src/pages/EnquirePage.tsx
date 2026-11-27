@@ -1,11 +1,14 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import { submitPublicEnquiry } from '../lib/galleryService';
 import type { Artwork, EnquiryType } from '../types/gallery';
 
 interface EnquirePageProps {
   artworks: Artwork[];
+  loading: boolean;
+  publicConnected: boolean;
   preselectedArtworkId?: string | null;
+  preselectedType?: EnquiryType | null;
   onNavigate: (path: string) => void;
 }
 
@@ -27,66 +30,142 @@ const ENQUIRY_TYPES: { value: EnquiryType; label: string; description: string }[
   },
 ];
 
+const COOLDOWN_MS = 15_000;
+const COOLDOWN_STORAGE_KEY = 'tlg_last_enquiry_ts';
+
 export function EnquirePage({
   artworks,
+  loading,
+  publicConnected,
   preselectedArtworkId,
+  preselectedType,
   onNavigate,
 }: EnquirePageProps) {
-  const [enquiryType, setEnquiryType] = useState<EnquiryType>(
-    preselectedArtworkId ? 'artwork' : 'artwork'
+  const realArtworks = artworks.filter(
+    (a) => !a.isPlaceholder && !a.id.startsWith('placeholder-')
   );
-  const [artworkId, setArtworkId] = useState<string>(preselectedArtworkId || '');
+  const safeInitialArtworkId =
+    preselectedArtworkId && !preselectedArtworkId.startsWith('placeholder-')
+      ? preselectedArtworkId
+      : '';
+
+  const [enquiryType, setEnquiryType] = useState<EnquiryType>(
+    preselectedType || (safeInitialArtworkId ? 'artwork' : realArtworks.length > 0 ? 'artwork' : 'general')
+  );
+  const [artworkId, setArtworkId] = useState<string>(safeInitialArtworkId);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [message, setMessage] = useState('');
+  const [honeypot, setHoneypot] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
 
+  const mountedAtRef = useRef<number>(Date.now());
+
   useEffect(() => {
-    if (preselectedArtworkId) {
-      setEnquiryType('artwork');
+    if (preselectedType) {
+      setEnquiryType(preselectedType);
+    }
+  }, [preselectedType]);
+
+  useEffect(() => {
+    if (!preselectedArtworkId || preselectedArtworkId.startsWith('placeholder-')) {
+      setArtworkId('');
+      return;
+    }
+    if (!loading) {
+      const exists = realArtworks.some((a) => a.id === preselectedArtworkId);
+      if (exists) {
+        setEnquiryType('artwork');
+        setArtworkId(preselectedArtworkId);
+      } else {
+        setArtworkId('');
+      }
+    } else {
       setArtworkId(preselectedArtworkId);
     }
-  }, [preselectedArtworkId]);
+  }, [preselectedArtworkId, loading, realArtworks.length]);
 
-  const selectedArtwork = artworks.find((a) => a.id === artworkId) || null;
+  const selectedArtwork = realArtworks.find((a) => a.id === artworkId) || null;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
 
-    if (!name.trim()) {
-      setError('Please enter your name.');
-      return;
-    }
-    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailPattern.test(email.trim())) {
-      setError('Please enter a valid email address.');
-      return;
-    }
-    if (!message.trim()) {
-      setError('Please enter your enquiry message.');
+    if (honeypot.trim() !== '') {
+      // Silently ignore automated bot submissions filling the hidden field.
+      setSubmitted(true);
       return;
     }
 
+    if (Date.now() - mountedAtRef.current < 1500) {
+      setError('Please review your enquiry details before submitting.');
+      return;
+    }
+
+    try {
+      const lastTs = Number(window.sessionStorage.getItem(COOLDOWN_STORAGE_KEY) || '0');
+      const remaining = COOLDOWN_MS - (Date.now() - lastTs);
+      if (lastTs > 0 && remaining > 0) {
+        const secs = Math.ceil(remaining / 1000);
+        setError(`Please wait ${secs} second${secs === 1 ? '' : 's'} before sending another enquiry.`);
+        return;
+      }
+    } catch {
+      // Ignore storage access restrictions
+    }
+
+    const trimmedName = name.trim();
+    const trimmedEmail = email.trim();
+    const trimmedPhone = phone.trim();
+    const trimmedMessage = message.trim();
+
+    if (trimmedName.length < 2 || trimmedName.length > 120) {
+      setError('Please enter your full name (2–120 characters).');
+      return;
+    }
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailPattern.test(trimmedEmail) || trimmedEmail.length > 254) {
+      setError('Please enter a valid email address.');
+      return;
+    }
+    if (trimmedPhone.length > 40) {
+      setError('Telephone number must be 40 characters or fewer.');
+      return;
+    }
+    if (trimmedMessage.length < 10 || trimmedMessage.length > 4000) {
+      setError('Please enter an enquiry message (at least 10 characters).');
+      return;
+    }
+
+    const validArtwork =
+      enquiryType === 'artwork' && selectedArtwork && !selectedArtwork.isPlaceholder
+        ? selectedArtwork
+        : null;
+
     setSubmitting(true);
     const result = await submitPublicEnquiry({
-      name: name.trim(),
-      email: email.trim(),
-      phone: phone.trim() || undefined,
+      name: trimmedName,
+      email: trimmedEmail,
+      phone: trimmedPhone || undefined,
       enquiry_type: enquiryType,
-      artwork_id: enquiryType === 'artwork' && artworkId ? artworkId : null,
-      artwork_title:
-        enquiryType === 'artwork' && selectedArtwork ? selectedArtwork.title : null,
-      message: message.trim(),
+      artwork_id: validArtwork ? validArtwork.id : null,
+      artwork_title: validArtwork ? validArtwork.title : null,
+      message: trimmedMessage,
     });
     setSubmitting(false);
 
     if (!result.ok) {
       setError(result.error || 'Unable to submit enquiry. Please try again.');
       return;
+    }
+
+    try {
+      window.sessionStorage.setItem(COOLDOWN_STORAGE_KEY, String(Date.now()));
+    } catch {
+      // Ignore storage access restrictions
     }
 
     setSubmitted(true);
@@ -101,7 +180,7 @@ export function EnquirePage({
             Enquiry Received
           </h1>
           <p className="mt-3 text-sm leading-relaxed text-[#5E5952]">
-            Thank you, {name}. Your correspondence regarding{' '}
+            Thank you, {name.trim()}. Your correspondence regarding{' '}
             {selectedArtwork ? `"${selectedArtwork.title}"` : 'THE LIVING GALLERY'} has been recorded for Kojo Appiah Oppong&apos;s studio.
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
@@ -110,6 +189,7 @@ export function EnquirePage({
               onClick={() => {
                 setSubmitted(false);
                 setMessage('');
+                setError(null);
               }}
               className="min-h-[44px] border border-[#181715] px-6 py-2.5 text-xs font-medium tracking-[0.14em] uppercase text-[#181715] hover:bg-[#181715] hover:text-[#F8F6F1] transition-colors"
             >
@@ -142,7 +222,13 @@ export function EnquirePage({
         </p>
       </header>
 
-      <form onSubmit={handleSubmit} className="mt-10 grid grid-cols-1 gap-10 lg:grid-cols-12">
+      {!loading && !publicConnected && (
+        <div className="mt-6 border border-[#E3DDD2] bg-[#F2EEE6] px-4 py-3 text-xs text-[#5D574F]">
+          Studio correspondence storage requires a live Supabase connection (`VITE_SUPABASE_PUBLISHABLE_KEY`). Submissions will report an error until connected.
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="mt-10 grid grid-cols-1 gap-10 lg:grid-cols-12" noValidate>
         <div className="lg:col-span-4 space-y-4">
           <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-[#706A60]">
             Enquiry Type
@@ -156,7 +242,10 @@ export function EnquirePage({
                   type="button"
                   role="radio"
                   aria-checked={active}
-                  onClick={() => setEnquiryType(item.value)}
+                  onClick={() => {
+                    setEnquiryType(item.value);
+                    setError(null);
+                  }}
                   className={`min-h-[48px] border p-4 text-left transition-colors ${
                     active
                       ? 'border-[#161513] bg-[#FCFBF8]'
@@ -172,6 +261,22 @@ export function EnquirePage({
         </div>
 
         <div className="lg:col-span-8 space-y-6 bg-[#FCFBF8] border border-[#E3DDD2] p-5 sm:p-8">
+          {/* Honeypot field for spam bots */}
+          <div
+            aria-hidden="true"
+            className="absolute left-[-9999px] top-auto h-px w-px overflow-hidden"
+          >
+            <label htmlFor="enquiry-company-website">Company Website</label>
+            <input
+              id="enquiry-company-website"
+              type="text"
+              tabIndex={-1}
+              autoComplete="off"
+              value={honeypot}
+              onChange={(e) => setHoneypot(e.target.value)}
+            />
+          </div>
+
           {enquiryType === 'artwork' && (
             <div>
               <label
@@ -183,11 +288,18 @@ export function EnquirePage({
               <select
                 id="enquiry-artwork"
                 value={artworkId}
+                disabled={loading}
                 onChange={(e) => setArtworkId(e.target.value)}
-                className="mt-2 w-full min-h-[46px] border border-[#D8D1C4] bg-[#F8F6F1] px-3.5 py-2.5 text-sm text-[#181715] focus:border-[#181715] focus:outline-none"
+                className="mt-2 w-full min-h-[46px] border border-[#D8D1C4] bg-[#F8F6F1] px-3.5 py-2.5 text-sm text-[#181715] focus:border-[#181715] focus:outline-none disabled:opacity-60"
               >
-                <option value="">Select an artwork (optional)</option>
-                {artworks.map((art) => (
+                <option value="">
+                  {loading
+                    ? 'Loading published artworks...'
+                    : realArtworks.length === 0
+                      ? 'No published artworks available yet (general artwork enquiry)'
+                      : 'Select an artwork (optional)'}
+                </option>
+                {realArtworks.map((art) => (
                   <option key={art.id} value={art.id}>
                     {art.title} {art.year ? `(${art.year})` : ''}
                   </option>
@@ -208,6 +320,7 @@ export function EnquirePage({
                 id="enquiry-name"
                 type="text"
                 required
+                maxLength={120}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Your full name"
@@ -226,6 +339,7 @@ export function EnquirePage({
                 id="enquiry-email"
                 type="email"
                 required
+                maxLength={254}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="name@example.com"
@@ -244,6 +358,7 @@ export function EnquirePage({
             <input
               id="enquiry-phone"
               type="tel"
+              maxLength={40}
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="+233 / +44 / +1..."
@@ -262,6 +377,7 @@ export function EnquirePage({
               id="enquiry-message"
               rows={5}
               required
+              maxLength={4000}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               placeholder={

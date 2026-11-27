@@ -46,6 +46,29 @@ export function isSafeMediaUrl(url: string | null | undefined): boolean {
   }
 }
 
+export function extractArtworksStoragePath(urlOrPath: string | null | undefined): string | null {
+  if (!urlOrPath) return null;
+  const trimmed = urlOrPath.trim();
+  if (!trimmed || trimmed.startsWith('/')) return null;
+
+  try {
+    const parsed = new URL(trimmed);
+    const supabaseHost = new URL(SUPABASE_URL).host;
+    if (parsed.host !== supabaseHost) return null;
+
+    const publicPrefix = `/storage/v1/object/public/${ARTWORKS_BUCKET}/`;
+    if (parsed.pathname.startsWith(publicPrefix)) {
+      return decodeURIComponent(parsed.pathname.slice(publicPrefix.length));
+    }
+    return null;
+  } catch {
+    if (!trimmed.includes('://')) {
+      return trimmed.replace(/^\/+/, '');
+    }
+    return null;
+  }
+}
+
 export function formatAvailabilityLabel(availability: string): string {
   switch (availability) {
     case 'available':

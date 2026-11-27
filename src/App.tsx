@@ -14,14 +14,27 @@ import { CollectionsPage } from './pages/CollectionsPage';
 import { EnquirePage } from './pages/EnquirePage';
 import { GalleryPage } from './pages/GalleryPage';
 import { HomePage } from './pages/HomePage';
-import type { Artwork, Collection } from './types/gallery';
+import type { Artwork, Collection, EnquiryType } from './types/gallery';
+
+function normalizePathname(rawPath: string): string {
+  const cleaned = (rawPath || '/').replace(/\/+$/, '');
+  return cleaned === '' ? '/' : cleaned;
+}
+
+function parseEnquiryTypeParam(raw: string | null): EnquiryType | null {
+  if (raw === 'artwork' || raw === 'commission' || raw === 'general') {
+    return raw;
+  }
+  return null;
+}
 
 function readLocationState() {
-  const path = window.location.pathname || '/';
+  const path = normalizePathname(window.location.pathname);
   const params = new URLSearchParams(window.location.search);
   return {
     path,
     artworkParam: params.get('artwork'),
+    enquiryTypeParam: parseEnquiryTypeParam(params.get('type')),
   };
 }
 
@@ -31,16 +44,28 @@ export default function App() {
   const [preselectedArtworkId, setPreselectedArtworkId] = useState<string | null>(
     initialLoc.artworkParam
   );
+  const [preselectedEnquiryType, setPreselectedEnquiryType] = useState<EnquiryType | null>(
+    initialLoc.enquiryTypeParam
+  );
 
   const [liveArtworks, setLiveArtworks] = useState<Artwork[]>([]);
   const [liveCollections, setLiveCollections] = useState<Collection[]>([]);
+  const [publicConnected, setPublicConnected] = useState<boolean>(true);
+  const [publicError, setPublicError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [samplePreviewEnabled, setSamplePreviewEnabled] = useState(false);
 
   const loadPublicData = useCallback(async () => {
     setLoading(true);
+    setPublicError(null);
     const result = await fetchPublicGalleryData();
     setLiveArtworks(result.artworks);
     setLiveCollections(result.collections);
+    setPublicConnected(result.connected);
+    setPublicError(result.error);
+    if (result.artworks.length > 0) {
+      setSamplePreviewEnabled(false);
+    }
     setLoading(false);
   }, []);
 
@@ -53,6 +78,7 @@ export default function App() {
       const next = readLocationState();
       setCurrentPath(next.path);
       setPreselectedArtworkId(next.artworkParam);
+      setPreselectedEnquiryType(next.enquiryTypeParam);
       window.scrollTo({ top: 0, behavior: 'auto' });
     };
     window.addEventListener('popstate', handlePopState);
@@ -61,36 +87,60 @@ export default function App() {
 
   const navigate = useCallback((target: string) => {
     const [rawPath, rawSearch] = target.split('?');
-    const cleanPath = rawPath || '/';
+    const cleanPath = normalizePathname(rawPath || '/');
     const params = new URLSearchParams(rawSearch || '');
     setPreselectedArtworkId(params.get('artwork'));
+    setPreselectedEnquiryType(parseEnquiryTypeParam(params.get('type')));
     setCurrentPath(cleanPath);
     window.history.pushState({}, '', target);
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
-  const usingPlaceholders = !loading && liveArtworks.length === 0;
-  const displayedArtworks = usingPlaceholders ? PLACEHOLDER_ARTWORKS : liveArtworks;
-  const displayedCollections =
-    !loading && liveCollections.length === 0 && usingPlaceholders
+  const isDatabaseEmpty =
+    !loading && publicConnected && !publicError && liveArtworks.length === 0;
+  const usingPlaceholders =
+    !loading &&
+    !publicError &&
+    liveArtworks.length === 0 &&
+    (!publicConnected || samplePreviewEnabled);
+
+  const displayedArtworks = publicError
+    ? []
+    : usingPlaceholders
+      ? PLACEHOLDER_ARTWORKS
+      : liveArtworks;
+
+  const displayedCollections = publicError
+    ? []
+    : usingPlaceholders && liveCollections.length === 0
       ? PLACEHOLDER_COLLECTIONS
       : liveCollections;
 
   const handleSelectArtwork = (artwork: Artwork) => {
-    navigate(`/artwork/${artwork.slug || artwork.id}`);
+    navigate(`/artwork/${encodeURIComponent(artwork.slug || artwork.id)}`);
   };
 
   const handleEnquireAboutWork = (artwork: Artwork) => {
+    if (artwork.isPlaceholder || artwork.id.startsWith('placeholder-')) {
+      navigate('/enquire?type=general');
+      return;
+    }
     navigate(`/enquire?artwork=${encodeURIComponent(artwork.id)}`);
   };
 
   const renderPage = () => {
-    if (currentPath === '/' || currentPath === '') {
+    if (currentPath === '/') {
       return (
         <HomePage
           artworks={displayedArtworks}
           collections={displayedCollections}
+          loading={loading}
+          error={publicError}
+          isDatabaseEmpty={isDatabaseEmpty}
           usingPlaceholders={usingPlaceholders}
+          publicConnected={publicConnected}
+          onRetry={loadPublicData}
+          onToggleSamplePreview={() => setSamplePreviewEnabled((v) => !v)}
           onNavigate={navigate}
           onSelectArtwork={handleSelectArtwork}
         />
@@ -103,7 +153,13 @@ export default function App() {
           artworks={displayedArtworks}
           collections={displayedCollections}
           loading={loading}
+          error={publicError}
+          isDatabaseEmpty={isDatabaseEmpty}
           usingPlaceholders={usingPlaceholders}
+          publicConnected={publicConnected}
+          onRetry={loadPublicData}
+          onToggleSamplePreview={() => setSamplePreviewEnabled((v) => !v)}
+          onNavigate={navigate}
           onSelectArtwork={handleSelectArtwork}
         />
       );
@@ -118,7 +174,10 @@ export default function App() {
           collections={displayedCollections}
           artworks={displayedArtworks}
           selectedSlug={slug}
+          loading={loading}
+          error={publicError}
           usingPlaceholders={usingPlaceholders}
+          onRetry={loadPublicData}
           onNavigate={navigate}
           onSelectArtwork={handleSelectArtwork}
         />
@@ -133,6 +192,10 @@ export default function App() {
         <ArtworkDetailPage
           artwork={matched}
           allArtworks={displayedArtworks}
+          collections={displayedCollections}
+          loading={loading}
+          error={publicError}
+          onRetry={loadPublicData}
           onNavigate={navigate}
           onSelectArtwork={handleSelectArtwork}
           onEnquireAboutWork={handleEnquireAboutWork}
@@ -147,8 +210,11 @@ export default function App() {
     if (currentPath === '/enquire') {
       return (
         <EnquirePage
-          artworks={displayedArtworks}
+          artworks={liveArtworks}
+          loading={loading}
+          publicConnected={publicConnected}
           preselectedArtworkId={preselectedArtworkId}
+          preselectedType={preselectedEnquiryType}
           onNavigate={navigate}
         />
       );
@@ -162,7 +228,13 @@ export default function App() {
       <HomePage
         artworks={displayedArtworks}
         collections={displayedCollections}
+        loading={loading}
+        error={publicError}
+        isDatabaseEmpty={isDatabaseEmpty}
         usingPlaceholders={usingPlaceholders}
+        publicConnected={publicConnected}
+        onRetry={loadPublicData}
+        onToggleSamplePreview={() => setSamplePreviewEnabled((v) => !v)}
         onNavigate={navigate}
         onSelectArtwork={handleSelectArtwork}
       />

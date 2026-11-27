@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ImageOff } from 'lucide-react';
 import { isSafeMediaUrl } from '../lib/supabase';
 
@@ -26,6 +26,11 @@ export function ArtworkImage({
   showCaptionBelow = true,
 }: ArtworkImageProps) {
   const [hasError, setHasError] = useState(false);
+
+  useEffect(() => {
+    setHasError(false);
+  }, [src]);
+
   const validSrc = isSafeMediaUrl(src) ? src!.trim() : null;
   const showFallback = !validSrc || hasError;
 

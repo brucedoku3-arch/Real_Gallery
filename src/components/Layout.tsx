@@ -20,6 +20,14 @@ interface LayoutProps {
 export function Layout({ currentPath, onNavigate, children }: LayoutProps) {
   const isRouteActive = (prefix: string) => {
     if (prefix === '/') return currentPath === '/';
+    if (prefix === '/artist') {
+      return (
+        currentPath === '/artist' ||
+        currentPath.startsWith('/artist/') ||
+        currentPath === '/admin' ||
+        currentPath.startsWith('/admin/')
+      );
+    }
     return currentPath === prefix || currentPath.startsWith(prefix + '/');
   };
 
@@ -61,6 +69,7 @@ export function Layout({ currentPath, onNavigate, children }: LayoutProps) {
                 <a
                   key={item.path}
                   href={item.path}
+                  aria-current={active ? 'page' : undefined}
                   onClick={(e) => {
                     e.preventDefault();
                     onNavigate(item.path);
@@ -194,6 +203,7 @@ export function Layout({ currentPath, onNavigate, children }: LayoutProps) {
               <button
                 key={tab.path}
                 type="button"
+                aria-current={active ? 'page' : undefined}
                 onClick={() => onNavigate(tab.path)}
                 className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 transition-colors ${
                   active ? 'text-[#161513]' : 'text-[#706A60]'
